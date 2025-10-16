@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lab 6 — Like or Dislike</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f8f8fb;
+      --card:#ffffff;
+      --ink:#1d1f23;
+      --muted:#686e76;
+      --accent:#e5e7ef;
+      --ring:#cfd3df;
+      --ok:#1a9c4a;
+      --bad:#c23232;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, Noto Sans, "Apple Color Emoji","Segoe UI Emoji";
+      background: var(--bg); color: var(--ink);
+    }
+    .container{max-width:900px; margin:48px auto; padding:0 16px}
+    h1{font-size:48px; text-align:center; margin:16px 0 8px}
+    h2{font-size:36px; text-align:center; margin:8px 0 24px}
+    .desc{max-width:900px; margin:0 auto 24px; color:var(--muted); line-height:1.6}
+    .row{display:flex; gap:24px; justify-content:center; flex-wrap:wrap}
+    .counter{
+      display:flex; align-items:center; gap:16px;
+      border:1px solid var(--ring); background:var(--card);
+      border-radius:14px; padding:18px 28px; min-width:260px; justify-content:center;
+      box-shadow: 0 6px 18px rgba(20,25,35,.06);
+    }
+    .btn{
+      border:0; background:transparent; font-size:40px; cursor:pointer; line-height:1;
+      transition: transform .08s ease;
+    }
+    .btn:active{ transform: scale(.94) }
+    .btn.like{filter: drop-shadow(0 2px 0 rgba(26,156,74,.18))}
+    .btn.dislike{filter: drop-shadow(0 2px 0 rgba(194,50,50,.18))}
+    .count{font-size:56px; font-weight:700; letter-spacing:1px; min-width:88px; text-align:center}
+    .count.ok{color:var(--ok)} .count.bad{color:var(--bad)}
+
+    .area{
+      margin-top:34px; background:var(--card); border:1px solid var(--ring);
+      border-radius:16px; padding:18px;
+      box-shadow: 0 8px 24px rgba(20,25,35,.06);
+    }
+    .area h3{font-size:28px; margin:8px 0 14px; text-align:center}
+    textarea{
+      width:100%; min-height:160px; resize:vertical; padding:14px 16px;
+      border:1px solid var(--ring); border-radius:12px; outline:none;
+      font:inherit; background:#fff;
+    }
+    .actions{display:flex; gap:12px; justify-content:center; margin:16px 0 6px}
+    .action-btn{
+      padding:12px 20px; border-radius:12px; border:1px solid var(--ring); background:#fff; cursor:pointer; font-weight:600;
+      transition: transform .08s ease, box-shadow .15s ease;
+      box-shadow:0 4px 12px rgba(20,25,35,.05);
+    }
+    .action-btn:active{transform: translateY(1px)}
+    .action-btn.primary{background:#101828; color:#fff; border-color:#101828}
+    .action-btn.warn{background:#fff5f5; border-color:#ffd1d1; color:#7a0f0f}
+
+    .comments{margin-top:6px; padding:8px 4px 0}
+    .comment{
+      padding:12px 14px; border:1px solid var(--accent); background:#fff; border-radius:12px; margin:10px 0;
+      white-space: pre-wrap;
+    }
+
+    .note{color:var(--muted); font-size:14px; text-align:center; margin-top:6px}
+    .pill{
+      display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; border:1px solid var(--ring); background:#fff; color:var(--muted);
+    }
+    .toast{
+      position:fixed; left:50%; transform:translateX(-50%);
+      bottom:24px; background:#111827; color:#fff; padding:10px 14px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,.18); opacity:0; pointer-events:none;
+      transition: opacity .2s ease;
+    }
+    .toast.show{opacity:1}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="desc">
+      <strong>Lab Description</strong><br>
+      Create a web page that shows a like and dislike button with counters. Use cookies to prevent duplicate votes, store a single comment, and to persist state. Provide a reset to clear choice and comments.
+    </div>
+
+    <h1>Lab 6</h1>
+    <h2>Like or dislike</h2>
+
+    <div class="row" aria-live="polite">
+      <div class="counter">
+        <button id="likeBtn" class="btn like" title="Like">👍</button>
+        <div id="likeCount" class="count ok">0</div>
+      </div>
+      <div class="counter">
+        <button id="dislikeBtn" class="btn dislike" title="Dislike">👎</button>
+        <div id="dislikeCount" class="count bad">0</div>
+      </div>
+    </div>
+
+    <div class="area">
+      <h3>Comments</h3>
+      <textarea id="commentInput" placeholder="Write a comment..."></textarea>
+      <div class="actions">
+        <button id="submitComment" class="action-btn primary">Submit</button>
+        <button id="clearAll" class="action-btn warn">Reset (clear vote & comments)</button>
+      </div>
+      <div class="note">
+        <span class="pill">1 vote per user</span>
+        &nbsp;&middot;&nbsp;
+        <span class="pill">1 comment per user</span>
+      </div>
+      <div id="commentsList" class="comments"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ---------------- Cookie helpers ---------------- */
+    function setCookie(name, value, days = 180) {
+      const d = new Date();
+      d.setTime(d.getTime() + days*24*60*60*1000);
+      document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)};expires=${d.toUTCString()};path=/`;
+    }
+    function getCookie(name) {
+      const key = encodeURIComponent(name) + "=";
+      return document.cookie.split(";").map(c=>c.trim()).reduce((acc,c)=>{
+        if (c.indexOf(key)===0) acc = decodeURIComponent(c.substring(key.length));
+        return acc;
+      }, "");
+    }
+    function eraseCookie(name){
+      document.cookie = `${encodeURIComponent(name)}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+    }
+
+    /* ---------------- UI + State ---------------- */
+    const likeBtn = document.getElementById("likeBtn");
+    const dislikeBtn = document.getElementById("dislikeBtn");
+    const likeCountEl = document.getElementById("likeCount");
+    const dislikeCountEl = document.getElementById("dislikeCount");
+    const commentInput = document.getElementById("commentInput");
+    const submitComment = document.getElementById("submitComment");
+    const commentsList = document.getElementById("commentsList");
+    const clearAll = document.getElementById("clearAll");
+    const toast = document.getElementById("toast");
+
+    // Choose your preferred initial counts (matches screenshot feel):
+    const DEFAULT_LIKES = 100;
+    const DEFAULT_DISLIKES = 20;
+
+    function showToast(msg){
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(()=>toast.classList.remove("show"), 1600);
+    }
+
+    // Load persisted state from cookies or defaults
+    function loadState(){
+      let likes = parseInt(getCookie("likes") || "", 10);
+      if (Number.isNaN(likes)) likes = DEFAULT_LIKES;
+      let dislikes = parseInt(getCookie("dislikes") || "", 10);
+      if (Number.isNaN(dislikes)) dislikes = DEFAULT_DISLIKES;
+
+      likeCountEl.textContent = likes;
+      dislikeCountEl.textContent = dislikes;
+
+      const comments = safeParseJSON(getCookie("comments") || "[]", []);
+      renderComments(comments);
+
+      const voted = getCookie("userVote"); // 'like' | 'dislike' | ''
+      reflectVoteButtons(voted);
+
+      const commented = getCookie("commented") === "true";
+      if (commented) commentInput.placeholder = "You already submitted a comment.";
+      return {likes, dislikes, comments, voted, commented};
+    }
+
+    function saveCounts(l, d){
+      setCookie("likes", String(l));
+      setCookie("dislikes", String(d));
+    }
+    function saveComments(arr){
+      setCookie("comments", JSON.stringify(arr));
+    }
+
+    function reflectVoteButtons(voted){
+      // Optional subtle UI feedback
+      likeBtn.style.opacity = (voted && voted !== "like") ? .5 : 1;
+      dislikeBtn.style.opacity = (voted && voted !== "dislike") ? .5 : 1;
+      likeBtn.disabled = !!voted;
+      dislikeBtn.disabled = !!voted;
+      likeBtn.title = voted ? "You already voted" : "Like";
+      dislikeBtn.title = voted ? "You already voted" : "Dislike";
+    }
+
+    function renderComments(list){
+      commentsList.innerHTML = "";
+      if (!Array.isArray(list) || list.length === 0){
+        const empty = document.createElement("div");
+        empty.className = "comment";
+        empty.textContent = "No comments yet.";
+        commentsList.appendChild(empty);
+        return;
+      }
+      list.forEach(txt=>{
+        const c = document.createElement("div");
+        c.className = "comment";
+        c.textContent = txt;
+        commentsList.appendChild(c);
+      });
+    }
+
+    function safeParseJSON(s, fallback){
+      try { return JSON.parse(s); } catch { return fallback; }
+    }
+
+    /* ---------------- Event handlers ---------------- */
+    let state = loadState();
+
+    likeBtn.addEventListener("click", () => {
+      if (state.voted) return;
+      state.likes += 1;
+      likeCountEl.textContent = state.likes;
+      state.voted = "like";
+      setCookie("userVote", "like");
+      saveCounts(state.likes, state.dislikes);
+      reflectVoteButtons(state.voted);
+      showToast("Thanks for your like!");
+    });
+
+    dislikeBtn.addEventListener("click", () => {
+      if (state.voted) return;
+      state.dislikes += 1;
+      dislikeCountEl.textContent = state.dislikes;
+      state.voted = "dislike";
+      setCookie("userVote", "dislike");
+      saveCounts(state.likes, state.dislikes);
+      reflectVoteButtons(state.voted);
+      showToast("Vote recorded.");
+    });
+
+    submitComment.addEventListener("click", () => {
+      if (state.commented) {
+        showToast("You already commented.");
+        return;
+      }
+      const text = commentInput.value.trim();
+      if (!text){
+        showToast("Comment is empty.");
+        return;
+      }
+      state.comments.push(text);
+      saveComments(state.comments);
+      renderComments(state.comments);
+      commentInput.value = "";
+      setCookie("commented", "true");
+      state.commented = true;
+      commentInput.placeholder = "You already submitted a comment.";
+      showToast("Comment added.");
+    });
+
+    clearAll.addEventListener("click", () => {
+      if (!confirm("Reset your vote and all comments saved in this browser?")) return;
+
+      // Clear cookies
+      ["likes","dislikes","userVote","comments","commented"].forEach(eraseCookie);
+
+      // Reset in-memory + UI
+      state = {
+        likes: DEFAULT_LIKES,
+        dislikes: DEFAULT_DISLIKES,
+        voted: "",
+        comments: [],
+        commented: false
+      };
+      likeCountEl.textContent = state.likes;
+      dislikeCountEl.textContent = state.dislikes;
+      renderComments([]);
+      reflectVoteButtons("");
+      commentInput.placeholder = "Write a comment...";
+      showToast("Reset complete.");
+    });
+
+    // Ensure counts are stored if cookies were empty on first load
+    saveCounts(state.likes, state.dislikes);
+    saveComments(state.comments);
+  </script>
+</body>
+</html>
